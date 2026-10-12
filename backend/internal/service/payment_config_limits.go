@@ -373,10 +373,8 @@ func (s *PaymentConfigService) addCryptoPaymentMethods(ctx context.Context, resp
 // getCryptoDisplayName returns the display name for cryptocurrency payment types.
 func (s *PaymentConfigService) getCryptoDisplayName(paymentType string) string {
 	switch paymentType {
-	case string(payment.TypeUSDTTRC20):
-		return "USDT (TRC20)"
-	case string(payment.TypeUSDTERC20):
-		return "USDT (ERC20)"
+	case string(payment.TypeUSDTTRC20), string(payment.TypeUSDTERC20):
+		return "USDT"
 	default:
 		return ""
 	}

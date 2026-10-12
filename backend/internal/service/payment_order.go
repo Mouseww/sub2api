@@ -536,13 +536,29 @@ func (s *PaymentService) invokeProvider(ctx context.Context, order *dbent.Paymen
 		return nil, classifyCreatePaymentError(req, sel.ProviderKey, err)
 	}
 	sanitizeCreatePaymentResponseDetails(pr)
-	_, err = s.entClient.PaymentOrder.UpdateOneID(order.ID).
+	upd := s.entClient.PaymentOrder.UpdateOneID(order.ID).
 		SetNillablePaymentTradeNo(psNilIfEmpty(pr.TradeNo)).
 		SetNillablePayURL(psNilIfEmpty(pr.PayURL)).
 		SetNillableQrCode(psNilIfEmpty(pr.QRCode)).
 		SetNillableProviderInstanceID(psNilIfEmpty(sel.InstanceID)).
-		SetNillableProviderKey(psNilIfEmpty(sel.ProviderKey)).
-		Save(ctx)
+		SetNillableProviderKey(psNilIfEmpty(sel.ProviderKey))
+	if payment.GetBasePaymentType(req.PaymentType) == payment.TypeUSDT && sel != nil {
+		if networkID := strings.TrimSpace(sel.Config["network_id"]); networkID != "" {
+			upd.SetCryptoNetwork(networkID)
+		}
+		if depositAddress := strings.TrimSpace(sel.Config["deposit_address"]); depositAddress != "" {
+			upd.SetCryptoAddress(depositAddress)
+		}
+		upd.SetCryptoCurrency("USDT")
+		if confStr := strings.TrimSpace(sel.Config["confirmations"]); confStr != "" {
+			var conf int
+			if _, scanErr := fmt.Sscanf(confStr, "%d", &conf); scanErr == nil && conf > 0 {
+				upd.SetCryptoRequiredConfirmations(conf)
+			}
+		}
+		upd.SetCryptoAmountUsd(order.Amount)
+	}
+	_, err = upd.Save(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("update order with payment details: %w", err)
 	}

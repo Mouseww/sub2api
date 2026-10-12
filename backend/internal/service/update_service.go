@@ -163,16 +163,8 @@ func (s *UpdateService) CheckUpdate(ctx context.Context, force bool) (*UpdateInf
 // PerformUpdate downloads and applies the update
 // Uses atomic file replacement pattern for safe in-place updates
 func (s *UpdateService) PerformUpdate(ctx context.Context) error {
-	info, err := s.CheckUpdate(ctx, true)
-	if err != nil {
-		return err
-	}
-
-	if !info.HasUpdate {
-		return ErrNoUpdateAvailable
-	}
-
-	return s.applyReleaseAssets(ctx, info.ReleaseInfo.Assets)
+	// Disabled: this is a custom local build; online updates are not supported.
+	return fmt.Errorf("online update is disabled for local builds")
 }
 
 // applyReleaseAssets downloads the platform archive from the given release assets,
@@ -327,37 +319,8 @@ func (s *UpdateService) ListRollbackVersions(ctx context.Context) ([]RollbackVer
 // The target must be one of the versions returned by ListRollbackVersions;
 // anything else (including the current version) is rejected.
 func (s *UpdateService) RollbackToVersion(ctx context.Context, version string) error {
-	target := strings.TrimPrefix(strings.TrimSpace(version), "v")
-	if target == "" {
-		return ErrRollbackVersionNotAllowed
-	}
-
-	releases, err := s.fetchRollbackCandidates(ctx)
-	if err != nil {
-		return err
-	}
-
-	var match *GitHubRelease
-	for _, r := range releases {
-		if strings.TrimPrefix(r.TagName, "v") == target {
-			match = r
-			break
-		}
-	}
-	if match == nil {
-		return ErrRollbackVersionNotAllowed
-	}
-
-	assets := make([]Asset, len(match.Assets))
-	for i, a := range match.Assets {
-		assets[i] = Asset{
-			Name:        a.Name,
-			DownloadURL: a.BrowserDownloadURL,
-			Size:        a.Size,
-		}
-	}
-
-	return s.applyReleaseAssets(ctx, assets)
+	// Disabled: this is a custom local build; online rollback is not supported.
+	return fmt.Errorf("online rollback is disabled for local builds")
 }
 
 // fetchRollbackCandidates fetches recent releases and keeps the newest

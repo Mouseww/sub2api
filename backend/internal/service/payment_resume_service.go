@@ -114,6 +114,11 @@ func (s *PaymentResumeService) ensureSigningKey() error {
 }
 
 func NormalizeVisibleMethod(method string) string {
+	// Preserve USDT sub-types as-is: usdt_trc20 and usdt_erc20 are distinct
+	// enabled payment types and must not be collapsed to the generic "usdt" base.
+	if method == string(payment.TypeUSDTTRC20) || method == string(payment.TypeUSDTERC20) {
+		return method
+	}
 	return payment.GetBasePaymentType(strings.TrimSpace(method))
 }
 

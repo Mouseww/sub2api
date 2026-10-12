@@ -1,7 +1,7 @@
 <template>
   <div class="space-y-6">
-    <!-- Step 1: Network Selection (if not yet selected) -->
-    <template v-if="!selectedNetwork">
+    <!-- Step 1: Network Selection (if order not yet created) -->
+    <template v-if="!currentOrder">
       <div class="card p-6">
         <div class="mb-4 flex items-center gap-3">
           <div class="flex h-12 w-12 items-center justify-center rounded-full bg-[#C4612F]">
@@ -110,13 +110,8 @@ async function loadNetworks() {
   loading.value = true
   try {
     const response = await usdtAPI.getNetworks()
-    networks.value = response.data.sort((a, b) => a.priority - b.priority)
-    
-    // Auto-select TRC20 if available
-    const trc20 = networks.value.find(n => n.network_id === 'TRC20' && n.enabled)
-    if (trc20) {
-      selectedNetwork.value = 'TRC20'
-    }
+    networks.value = (response.data as any[]).sort((a, b) => a.priority - b.priority)
+    // Do not auto-select: let the user choose their preferred network
   } catch (error) {
     console.error('Failed to load USDT networks:', error)
   } finally {

@@ -46,29 +46,40 @@ func (h *USDTPaymentHandler) GetNetworks(c *gin.Context) {
 		return
 	}
 
+	// Also check which USDT sub-types are enabled in payment_enabled_types.
+	payCfg, _ := h.configService.GetPaymentConfig(c.Request.Context())
+	enabledTypes := map[string]bool{}
+	if payCfg != nil {
+		for _, t := range payCfg.EnabledTypes {
+			enabledTypes[t] = true
+		}
+	}
+	// If neither sub-type is explicitly in enabled_types, fall back to address-only check.
+	hasAnyUSDT := enabledTypes["usdt_trc20"] || enabledTypes["usdt_erc20"]
+
 	var networks []gin.H
 
-	if cfg.TRC20DepositAddress != "" {
+	if cfg.TRC20DepositAddress != "" && (!hasAnyUSDT || enabledTypes["usdt_trc20"]) {
 		networks = append(networks, gin.H{
-			"network_id":           "TRC20",
-			"display_name":         "USDT (TRC20 / TRON)",
-			"enabled":              true,
-			"contract_address":     cfg.TRC20ContractAddress,
-			"block_confirmations":  cfg.TRC20Confirmations,
-			"fee_estimate":         "~1-2 USDT",
-			"priority":             1,
+			"network_id":          "TRC20",
+			"display_name":        "USDT (TRC20 / TRON)",
+			"enabled":             true,
+			"contract_address":    cfg.TRC20ContractAddress,
+			"block_confirmations": cfg.TRC20Confirmations,
+			"fee_estimate":        "~1-2 USDT",
+			"priority":            1,
 		})
 	}
 
-	if cfg.ERC20DepositAddress != "" {
+	if cfg.ERC20DepositAddress != "" && (!hasAnyUSDT || enabledTypes["usdt_erc20"]) {
 		networks = append(networks, gin.H{
-			"network_id":           "ERC20",
-			"display_name":         "USDT (ERC20 / Ethereum)",
-			"enabled":              true,
-			"contract_address":     cfg.ERC20ContractAddress,
-			"block_confirmations":  cfg.ERC20Confirmations,
-			"fee_estimate":         "Variable gas fees",
-			"priority":             2,
+			"network_id":          "ERC20",
+			"display_name":        "USDT (ERC20 / Ethereum)",
+			"enabled":             true,
+			"contract_address":    cfg.ERC20ContractAddress,
+			"block_confirmations": cfg.ERC20Confirmations,
+			"fee_estimate":        "Variable gas fees",
+			"priority":            2,
 		})
 	}
 
@@ -76,7 +87,7 @@ func (h *USDTPaymentHandler) GetNetworks(c *gin.Context) {
 		networks = []gin.H{}
 	}
 
-	c.JSON(http.StatusOK, gin.H{"networks": networks})
+	c.JSON(http.StatusOK, networks)
 }
 
 // CreateUSDTOrder creates a new USDT payment order.

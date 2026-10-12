@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"strings"
 	"time"
 
 	"github.com/Wei-Shaw/sub2api/internal/payment"
@@ -95,16 +96,9 @@ func (u *USDTProvider) SupportedTypes() []payment.PaymentType {
 // CreatePayment generates a unique payment order for USDT deposit.
 // Returns deposit address, unique amount, and QR code for the user to send.
 func (u *USDTProvider) CreatePayment(ctx context.Context, req payment.CreatePaymentRequest) (*payment.CreatePaymentResponse, error) {
-	// Generate unique payment amount using HMAC-based cryptographic method
-	// This ensures no collisions and ties the amount to this specific order
-	uniqueAmount, err := u.generateUniqueAmount(req.Amount, req.OrderID, time.Now())
-	if err != nil {
-		return nil, fmt.Errorf("generate unique amount: %w", err)
-	}
-
-	// Generate QR code content for crypto wallet scanning
-	// Format: address?amount=X.XXXXXX (6 decimal precision)
-	qrContent := fmt.Sprintf("%s?amount=%.6f", u.depositAddress, uniqueAmount)
+	// Generate QR code content for crypto wallet scanning.
+	// Use only the deposit address — amount is shown separately in the UI.
+	qrContent := u.depositAddress
 
 	return &payment.CreatePaymentResponse{
 		TradeNo:    req.OrderID, // Use internal order ID as trade reference
@@ -185,28 +179,23 @@ type USDTTransactionInfo struct {
 }
 
 // VerifyTransaction checks if a blockchain transaction matches order requirements.
-// Uses EXACT amount matching (zero tolerance) as per requirements Section 3.2.
+// Destination address is compared case-insensitively.
+// Amount rule: paid must be >= expected (overpay is accepted; underpay is rejected).
 func VerifyTransaction(tx *USDTTransactionInfo, expectedAddress string, expectedAmount float64, requiredConfirmations int) (bool, string) {
-	// Check destination address
-	if tx.ToAddress != expectedAddress {
+	if !strings.EqualFold(tx.ToAddress, expectedAddress) {
 		return false, "address mismatch"
 	}
 
-	// EXACT amount matching - ZERO tolerance for precision errors
-	// USDT has 6 decimal precision on blockchain (0.000001)
-	// Round both to 6 decimals for comparison
 	txAmount := math.Round(tx.Amount*1000000) / 1000000
 	expAmount := math.Round(expectedAmount*1000000) / 1000000
-	if txAmount != expAmount {
-		return false, fmt.Sprintf("amount mismatch: expected %.6f, got %.6f", expAmount, txAmount)
+	if txAmount < expAmount {
+		return false, fmt.Sprintf("amount mismatch: expected >= %.6f, got %.6f", expAmount, txAmount)
 	}
 
-	// Check confirmations
 	if tx.Confirmations < requiredConfirmations {
 		return false, fmt.Sprintf("insufficient confirmations: %d/%d", tx.Confirmations, requiredConfirmations)
 	}
 
-	// Check transaction status
 	if tx.Status != "success" {
 		return false, fmt.Sprintf("transaction not successful: %s", tx.Status)
 	}

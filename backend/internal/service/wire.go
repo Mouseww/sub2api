@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"fmt"
 	"os"
+	"strings"
 	"time"
 
 	dbent "github.com/Wei-Shaw/sub2api/ent"
@@ -1045,28 +1046,60 @@ func ProvideChannelMonitorV2Aggregator(repo ChannelMonitorV2Repository, db *sql.
 
 // ProvideBlockchainMonitorService creates and starts the blockchain monitoring service.
 // Set BLOCKCHAIN_MONITOR_DISABLED=1 to disable automatic monitoring (manual check only).
+// Config priority: environment variables > DB settings (admin payment USDT settings).
 func ProvideBlockchainMonitorService(
 	entClient *dbent.Client,
 	paymentService *PaymentService,
 	cfg *config.Config,
 ) *BlockchainMonitorService {
-	// Load TRC20 configuration from environment
+	trc20Config, erc20Config := loadBlockchainMonitorConfigs(paymentService)
+
+	svc := NewBlockchainMonitorService(entClient, paymentService, trc20Config, erc20Config)
+
+	zapLogger := logger.L()
+	if os.Getenv("BLOCKCHAIN_MONITOR_DISABLED") != "1" {
+		if trc20Config != nil || erc20Config != nil {
+			if err := svc.Start(); err != nil {
+				zapLogger.Error("[BlockchainMonitor] failed to start", zap.Error(err))
+			} else {
+				zapLogger.Info("[BlockchainMonitor] service started successfully",
+					zap.Bool("trc20", trc20Config != nil),
+					zap.Bool("erc20", erc20Config != nil),
+				)
+			}
+		} else {
+			zapLogger.Warn("[BlockchainMonitor] not started: no networks configured (set USDT_*_DEPOSIT_ADDRESS in env or admin settings)")
+		}
+	}
+
+	return svc
+}
+
+func loadBlockchainMonitorConfigs(paymentService *PaymentService) (*provider.BlockchainMonitorConfig, *provider.BlockchainMonitorConfig) {
+	dbSettings := &USDTSettings{}
+	if paymentService != nil && paymentService.configService != nil {
+		if settings, err := paymentService.configService.GetUSDTSettings(context.Background()); err == nil && settings != nil {
+			dbSettings = settings
+		}
+	}
+
+	// Deposit/contract: DB settings (admin UI) win over env — env often drifts.
+	trc20Addr := firstNonEmptyDBOrEnv(dbSettings.TRC20DepositAddress, "USDT_TRC20_DEPOSIT_ADDRESS")
 	var trc20Config *provider.BlockchainMonitorConfig
-	if os.Getenv("USDT_TRC20_DEPOSIT_ADDRESS") != "" {
-		pollInterval := 15
-		if val := os.Getenv("USDT_TRC20_POLL_INTERVAL"); val != "" {
-			fmt.Sscanf(val, "%d", &pollInterval)
+	if trc20Addr != "" {
+		pollInterval := envIntOr("USDT_TRC20_POLL_INTERVAL", 15)
+		confirmations := envIntOr("USDT_TRC20_CONFIRMATIONS", dbSettings.TRC20Confirmations)
+		if confirmations <= 0 {
+			confirmations = 19
 		}
-		
-		confirmations := 19
-		if val := os.Getenv("USDT_TRC20_CONFIRMATIONS"); val != "" {
-			fmt.Sscanf(val, "%d", &confirmations)
+		contract := firstNonEmptyDBOrEnv(dbSettings.TRC20ContractAddress, "USDT_TRC20_CONTRACT", "USDT_TRC20_CONTRACT_ADDRESS")
+		if contract == "" {
+			contract = "TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t"
 		}
-		
 		trc20Config = &provider.BlockchainMonitorConfig{
 			NetworkID:           "TRC20",
-			DepositAddress:      os.Getenv("USDT_TRC20_DEPOSIT_ADDRESS"),
-			ContractAddress:     os.Getenv("USDT_TRC20_CONTRACT"),
+			DepositAddress:      trc20Addr,
+			ContractAddress:     contract,
 			BlockchainAPIURL:    os.Getenv("USDT_TRC20_API_URL"),
 			BlockchainAPIKey:    os.Getenv("USDT_TRC20_API_KEY"),
 			PollInterval:        time.Duration(pollInterval) * time.Second,
@@ -1074,50 +1107,56 @@ func ProvideBlockchainMonitorService(
 			MaxConfirmationTime: 30 * time.Minute,
 		}
 	}
-	
-	// Load ERC20 configuration from environment
+
+	erc20Addr := firstNonEmptyDBOrEnv(dbSettings.ERC20DepositAddress, "USDT_ERC20_DEPOSIT_ADDRESS")
 	var erc20Config *provider.BlockchainMonitorConfig
-	if os.Getenv("USDT_ERC20_DEPOSIT_ADDRESS") != "" {
-		pollInterval := 30
-		if val := os.Getenv("USDT_ERC20_POLL_INTERVAL"); val != "" {
-			fmt.Sscanf(val, "%d", &pollInterval)
+	if erc20Addr != "" {
+		pollInterval := envIntOr("USDT_ERC20_POLL_INTERVAL", 30)
+		confirmations := envIntOr("USDT_ERC20_CONFIRMATIONS", dbSettings.ERC20Confirmations)
+		if confirmations <= 0 {
+			confirmations = 12
 		}
-		
-		confirmations := 12
-		if val := os.Getenv("USDT_ERC20_CONFIRMATIONS"); val != "" {
-			fmt.Sscanf(val, "%d", &confirmations)
+		contract := firstNonEmptyDBOrEnv(dbSettings.ERC20ContractAddress, "USDT_ERC20_CONTRACT", "USDT_ERC20_CONTRACT_ADDRESS")
+		if contract == "" {
+			contract = "0xdAC17F958D2ee523a2206206994597C13D831ec7"
 		}
-		
+		apiURL := os.Getenv("USDT_ERC20_API_URL")
+		if apiURL == "" {
+			apiURL = "https://api.etherscan.io/v2/api"
+		}
 		erc20Config = &provider.BlockchainMonitorConfig{
 			NetworkID:           "ERC20",
-			DepositAddress:      os.Getenv("USDT_ERC20_DEPOSIT_ADDRESS"),
-			ContractAddress:     os.Getenv("USDT_ERC20_CONTRACT"),
-			BlockchainAPIURL:    os.Getenv("USDT_ERC20_API_URL"),
+			DepositAddress:      erc20Addr,
+			ContractAddress:     contract,
+			BlockchainAPIURL:    apiURL,
 			BlockchainAPIKey:    os.Getenv("USDT_ERC20_API_KEY"),
 			PollInterval:        time.Duration(pollInterval) * time.Second,
 			RequiredConfirms:    confirmations,
 			MaxConfirmationTime: 60 * time.Minute,
 		}
 	}
-	
-	// Get logger from zap
-	zapLogger := logger.L()
-	
-	// Create service
-	svc := NewBlockchainMonitorService(entClient, paymentService, zapLogger, trc20Config, erc20Config)
-	
-	// Start service unless explicitly disabled
-	if os.Getenv("BLOCKCHAIN_MONITOR_DISABLED") != "1" {
-		if trc20Config != nil || erc20Config != nil {
-			if err := svc.Start(); err != nil {
-				zapLogger.Error("Failed to start blockchain monitor", zap.Error(err))
-			} else {
-				zapLogger.Info("Blockchain monitor service started")
-			}
-		} else {
-			zapLogger.Warn("Blockchain monitor not started: no networks configured")
+
+	return trc20Config, erc20Config
+}
+
+func firstNonEmptyDBOrEnv(dbValue string, envKeys ...string) string {
+	if v := strings.TrimSpace(dbValue); v != "" {
+		return v
+	}
+	for _, envKey := range envKeys {
+		if v := strings.TrimSpace(os.Getenv(envKey)); v != "" {
+			return v
 		}
 	}
-	
-	return svc
+	return ""
+}
+
+func envIntOr(envKey string, fallback int) int {
+	if val := strings.TrimSpace(os.Getenv(envKey)); val != "" {
+		var n int
+		if _, err := fmt.Sscanf(val, "%d", &n); err == nil && n > 0 {
+			return n
+		}
+	}
+	return fallback
 }

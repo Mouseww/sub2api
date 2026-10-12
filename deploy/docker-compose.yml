@@ -16,7 +16,10 @@ services:
   # Sub2API Application
   # ===========================================================================
   sub2api:
-    image: weishaw/sub2api:latest
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    image: sub2api:local
     container_name: sub2api
     restart: unless-stopped
     security_opt:
@@ -199,6 +202,23 @@ services:
       - GATEWAY_IMAGE_CONCURRENCY_OVERFLOW_MODE=${GATEWAY_IMAGE_CONCURRENCY_OVERFLOW_MODE:-reject}
       - GATEWAY_IMAGE_CONCURRENCY_WAIT_TIMEOUT_SECONDS=${GATEWAY_IMAGE_CONCURRENCY_WAIT_TIMEOUT_SECONDS:-30}
       - GATEWAY_IMAGE_CONCURRENCY_MAX_WAITING_REQUESTS=${GATEWAY_IMAGE_CONCURRENCY_MAX_WAITING_REQUESTS:-100}
+
+      # =======================================================================
+      # USDT Blockchain Monitor Configuration
+      # =======================================================================
+      - USDT_TRC20_DEPOSIT_ADDRESS=${USDT_TRC20_DEPOSIT_ADDRESS:-}
+      - USDT_TRC20_CONTRACT=${USDT_TRC20_CONTRACT:-TR7NHqjeKQxGTCi8q8ZY4pL8otSzgjLj6t}
+      - USDT_TRC20_API_URL=${USDT_TRC20_API_URL:-https://apilist.tronscanapi.com}
+      - USDT_TRC20_API_KEY=${USDT_TRC20_API_KEY:-}
+      - USDT_TRC20_POLL_INTERVAL=${USDT_TRC20_POLL_INTERVAL:-60}
+      - USDT_TRC20_CONFIRMATIONS=${USDT_TRC20_CONFIRMATIONS:-19}
+      - USDT_ERC20_DEPOSIT_ADDRESS=${USDT_ERC20_DEPOSIT_ADDRESS:-}
+      - USDT_ERC20_CONTRACT=${USDT_ERC20_CONTRACT:-}
+      - USDT_ERC20_API_URL=${USDT_ERC20_API_URL:-}
+      - USDT_ERC20_API_KEY=${USDT_ERC20_API_KEY:-}
+      - USDT_ERC20_POLL_INTERVAL=${USDT_ERC20_POLL_INTERVAL:-60}
+      - USDT_ERC20_CONFIRMATIONS=${USDT_ERC20_CONFIRMATIONS:-12}
+      - BLOCKCHAIN_MONITOR_DISABLED=${BLOCKCHAIN_MONITOR_DISABLED:-}
     depends_on:
       postgres:
         condition: service_healthy

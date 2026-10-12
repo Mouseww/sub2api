@@ -771,6 +771,19 @@ async function createOrder(orderAmount: number, orderType: OrderType, planId?: n
   errorHintMessage.value = ''
   const requestType = normalizeVisibleMethod(options.paymentType || selectedMethod.value) || options.paymentType || selectedMethod.value
   try {
+    // USDT: skip pre-creating an order here; redirect to the dedicated USDT
+    // page with the amount so the user can choose TRC20/ERC20 first.
+    // Note: normalizeVisibleMethod returns "" for the base "usdt" type itself,
+    // so check w directly after the || fallback.
+    if (requestType === 'usdt' || normalizeVisibleMethod(requestType) === 'usdt') {
+      const usdtUrl = router.resolve({
+        path: '/payment/usdt',
+        query: { amount: String(orderAmount), order_type: orderType, ...(planId ? { plan_id: String(planId) } : {}) },
+      }).href
+      window.location.href = usdtUrl
+      return
+    }
+
     const payload = buildCreateOrderPayload({
       amount: orderAmount,
       paymentType: requestType,

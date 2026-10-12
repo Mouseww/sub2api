@@ -22,12 +22,20 @@ const router = useRouter()
 
 const orderAmount = ref(0)
 const existingOrderId = ref<number | undefined>(undefined)
+const returnPath = ref('/purchase')
 
 onMounted(() => {
   const orderId = route.query.order_id
   if (orderId) {
     existingOrderId.value = Number(orderId)
   }
+  const amount = route.query.amount
+  if (amount) {
+    orderAmount.value = Number(amount)
+  }
+  // remember where to go back on cancel
+  const orderType = route.query.order_type
+  returnPath.value = (orderType === 'balance') ? '/purchase' : '/purchase'
 })
 
 function handleSuccess(orderId: number) {
@@ -38,6 +46,6 @@ function handleSuccess(orderId: number) {
 }
 
 function handleCancel() {
-  router.push('/payment')
+  router.push(returnPath.value)
 }
 </script>

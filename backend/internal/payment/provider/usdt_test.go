@@ -298,7 +298,23 @@ func TestVerifyTransaction(t *testing.T) {
 			expectReason:          "address mismatch",
 		},
 		{
-			name: "amount mismatch",
+			name: "amount underpay",
+			tx: &USDTTransactionInfo{
+				TxHash:        "0xabc123",
+				FromAddress:   "sender123",
+				ToAddress:     "receiver123",
+				Amount:        9.0000,
+				Confirmations: 20,
+				Status:        "success",
+			},
+			expectedAddress:       "receiver123",
+			expectedAmount:        10.2847,
+			requiredConfirmations: 19,
+			expectValid:           false,
+			expectReason:          "amount mismatch",
+		},
+		{
+			name: "amount overpay accepted",
 			tx: &USDTTransactionInfo{
 				TxHash:        "0xabc123",
 				FromAddress:   "sender123",
@@ -310,8 +326,7 @@ func TestVerifyTransaction(t *testing.T) {
 			expectedAddress:       "receiver123",
 			expectedAmount:        10.2847,
 			requiredConfirmations: 19,
-			expectValid:           false,
-			expectReason:          "amount mismatch",
+			expectValid:           true,
 		},
 		{
 			name: "insufficient confirmations",
@@ -358,10 +373,10 @@ func TestVerifyTransaction(t *testing.T) {
 	}
 }
 
-func TestVerifyTransaction_ExactMatching(t *testing.T) {
-	// Test that exact matching is enforced (zero tolerance)
+func TestVerifyTransaction_AmountRule(t *testing.T) {
+	// paid >= expected is accepted; underpay is rejected
 	baseAmount := 10.284756
-	
+
 	tests := []struct {
 		name         string
 		txAmount     float64
@@ -374,20 +389,18 @@ func TestVerifyTransaction_ExactMatching(t *testing.T) {
 			expectValid: true,
 		},
 		{
-			name:         "off by 0.000001",
-			txAmount:     10.284757,
-			expectValid:  false,
-			expectReason: "amount mismatch",
+			name:        "overpay by 0.000001",
+			txAmount:    10.284757,
+			expectValid: true,
 		},
 		{
-			name:         "off by 0.0001",
-			txAmount:     10.2848,
-			expectValid:  false,
-			expectReason: "amount mismatch",
+			name:        "overpay by 0.01",
+			txAmount:    10.29,
+			expectValid: true,
 		},
 		{
-			name:         "off by 0.01",
-			txAmount:     10.29,
+			name:         "underpay by 0.000001",
+			txAmount:     10.284755,
 			expectValid:  false,
 			expectReason: "amount mismatch",
 		},
