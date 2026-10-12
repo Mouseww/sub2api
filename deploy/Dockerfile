@@ -13,14 +13,34 @@ ARG GOPROXY=https://goproxy.cn,direct
 ARG GOSUMDB=sum.golang.google.cn
 
 # -----------------------------------------------------------------------------
-# Stage 1: Frontend Builder (pre-built on host, copied directly)
+# Stage 1: Frontend Builder (built inside Docker)
 # -----------------------------------------------------------------------------
 FROM ${NODE_IMAGE} AS frontend-builder
 
+RUN apk add --no-cache libc6-compat
+# Pin pnpm to the version that generated pnpm-lock.yaml (lockfileVersion 9.0).
+# Unpinned corepack resolves to the newest release and fails with
+# ERR_PNPM_LOCKFILE_CONFIG_MISMATCH against this lockfile.
+RUN corepack enable && corepack prepare pnpm@9.15.9 --activate
+
 WORKDIR /app/frontend
-# Frontend was built on the host to avoid Docker OOM on low-memory machines.
-# Copy the pre-built dist directly.
-COPY backend/internal/web/dist /app/backend/internal/web/dist
+
+# Copy dependency manifests first (better caching)
+COPY frontend/package.json frontend/pnpm-lock.yaml ./
+
+# Install dependencies (frozen lockfile, no scripts needed at install time)
+RUN pnpm install --frozen-lockfile
+
+# Copy frontend source and build
+COPY frontend/ ./
+
+# LegalDocumentView.vue imports ../../../../docs/legal/*.md?raw, which resolves
+# outside frontend/ to /app/docs/legal — copy it in or vite cannot resolve it.
+COPY docs/legal/ /app/docs/legal/
+
+# Limit Node heap: the host has ~4G RAM, full default heap would OOM
+ENV NODE_OPTIONS=--max-old-space-size=2048
+RUN pnpm run build
 
 # -----------------------------------------------------------------------------
 # Stage 2: Backend Builder
