@@ -78,8 +78,6 @@ export default {
       editAccount: '编辑渠道',
       deleteAccount: '删除渠道',
       searchAccounts: '搜索渠道...',
-      moreFilters: '更多筛选',
-      moreFiltersActive: '更多筛选（已启用 {count} 项）',
       notes: '备注',
       notesPlaceholder: '请输入备注',
       notesHint: '备注可选',
