@@ -28,4 +28,5 @@ const (
 	ProviderTypeBrave   = "brave"
 	ProviderTypeTavily  = "tavily"
 	ProviderTypeSearXNG = "searxng"
+	ProviderTypeExa     = "exa"
 )
